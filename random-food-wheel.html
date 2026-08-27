@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>วันนี้กินไรดี? - สุ่มอาหารรอบ ม.</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #FAF5EF; }
+        .wheel-container { position: relative; width: 300px; height: 300px; margin: 0 auto; }
+        #canvas { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 10px 25px rgba(0,0,0,0.08); }
+        .pointer {
+            position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+            width: 0; height: 0; 
+            border-left: 15px solid transparent; border-right: 15px solid transparent;
+            border-top: 25px solid #FF8B94; z-index: 10; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 text-slate-700">
+
+    <!-- Card Principal -->
+    <div class="bg-white/80 backdrop-blur-md p-6 md:p-8 rounded-3xl shadow-xl border border-orange-100 max-w-md w-full text-center">
+        
+        <!-- Header -->
+        <h1 class="text-3xl font-bold text-[#FF8B94] mb-1">🍔 ม.กินไรดี? 🍧</h1>
+        <p class="text-sm text-slate-400 mb-6">สุ่มครบ คาว-หวาน-น้ำ ในเว็บเดียว</p>
+
+        <!-- Progress Steps -->
+        <div class="flex justify-center gap-2 mb-6 text-xs font-semibold">
+            <span id="step-1" class="px-3 py-1 rounded-full bg-[#FFB7B2] text-white shadow-sm transition-all">1. อาหารคาว</span>
+            <span id="step-2" class="px-3 py-1 rounded-full bg-slate-100 text-slate-400 transition-all">2. ของหวาน</span>
+            <span id="step-3" class="px-3 py-1 rounded-full bg-slate-100 text-slate-400 transition-all">3. เครื่องดื่ม</span>
+        </div>
+
+        <!-- Wheel Title -->
+        <h2 id="wheel-title" class="text-xl font-semibold text-slate-600 mb-4">หมุนสุ่ม: อาหารคาว 🍛</h2>
+
+        <!-- Wheel Component -->
+        <div class="wheel-container mb-6">
+            <div class="pointer"></div>
+            <canvas id="canvas" width="400" height="400"></canvas>
+        </div>
+
+        <!-- Result Box -->
+        <div id="result-box" class="hidden mb-6 p-4 bg-[#FFF5E4] rounded-2xl border border-[#FFE3E3] animate-bounce">
+            <p class="text-xs text-slate-500 mb-1" id="result-label">เมนูที่สุ่มได้</p>
+            <h3 id="result-text" class="text-2xl font-bold text-[#FF8B94]">---</h3>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col gap-3">
+            <button id="spin-btn" onclick="spinWheel()" class="w-full py-3.5 bg-[#FFB7B2] hover:bg-[#FF8B94] text-white font-semibold rounded-2xl shadow-lg shadow-red-100 active:scale-95 transition-all text-base">
+                🎯 กดสุ่มวงล้อ!
+            </button>
+
+            <button id="skip-btn" onclick="nextStage(true)" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-500 font-normal rounded-xl transition-all text-sm">
+                ไม่กินหมวดนี้ ➔ สคิปไปข้อถัดไป
+            </button>
+            
+            <button id="reset-btn" onclick="resetAll()" class="hidden w-full py-3 bg-[#B5EAD7] hover:bg-[#97D8C4] text-slate-700 font-semibold rounded-2xl shadow-md transition-all text-base">
+                🔄 เริ่มสุ่มใหม่อีกครั้ง
+            </button>
+        </div>
+
+        <!-- Summary Section -->
+        <div id="summary-box" class="hidden text-left mt-6 pt-4 border-t border-slate-100">
+            <h4 class="font-bold text-slate-600 mb-2 text-center">🎉 สรุปเมนูมื้อนี้ของคุณ</h4>
+            <ul class="space-y-1.5 text-sm">
+                <li class="p-2 bg-red-50 rounded-lg text-slate-600">🍛 <b>คาว:</b> <span id="sum-savory">-</span></li>
+                <li class="p-2 bg-pink-50 rounded-lg text-slate-600">🍰 <b>หวาน:</b> <span id="sum-dessert">-</span></li>
+                <li class="p-2 bg-blue-50 rounded-lg text-slate-600">🥤 <b>น้ำ:</b> <span id="sum-drink">-</span></li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // ข้อมูลอาหารตามที่ส่งมา
+        const data = {
+            savory: ["ข้าวกะเพราไก่ไข่ดาว", "ข้าวกะเพราหมูสับ", "ข้าวมันไก่", "ข้าวหมูแดง", "ข้าวหมูกรอบ", "ข้าวผัดหมู", "ข้าวผัดกุ้ง", "ข้าวไข่เจียวหมูสับ", "ข้าวขาหมู", "ข้าวหน้าไก่", "ผัดซีอิ๊ว", "ราดหน้า", "ผัดไทย", "ก๋วยเตี๋ยวต้มยำ", "ก๋วยเตี๋ยวน้ำตก", "ก๋วยเตี๋ยวเรือ", "สุกี้น้ำ", "สุกี้แห้ง", "ข้าวซอยไก่", "ยำวุ้นเส้น"],
+            dessert: ["บัวลอย", "ลอดช่อง", "เฉาก๊วยนมสด", "ขนมครก", "ข้าวเหนียวมะม่วง", "กล้วยทอด", "โรตี", "ปังปิ้ง", "โทสต์น้ำผึ้ง", "ไอศกรีมกะทิ", "ไอศกรีมช็อกโกแลต", "วาฟเฟิล", "แพนเค้ก", "เครป", "ขนมถ้วย"],
+            drink: ["ชาไทย", "ชาเขียว", "โกโก้", "นมชมพู", "นมสด", "กาแฟเย็น", "ชามะนาว", "น้ำมะนาว", "น้ำแตงโมปั่น", "น้ำสตรอว์เบอร์รีปั่น"]
+        };
+
+        // ชุดสีพาสเทลน่ารัก สลับกันใช้
+        const colors = ["#FFB7B2", "#FFDAC1", "#E2F0CB", "#B5EAD7", "#C7CEEA", "#E0BBE4", "#957FEF", "#D2D4C8"];
+
+        let currentStage = 0; // 0: savory, 1: dessert, 2: drink
+        const stages = ['savory', 'dessert', 'drink'];
+        const stageTitles = ['หมุนสุ่ม: อาหารคาว 🍛', 'หมุนสุ่ม: ของหวาน 🍰', 'หมุนสุ่ม: เครื่องดื่ม 🥤'];
+        
+        let selectedMenu = { savory: null, dessert: null, drink: null };
+        let isSpinning = false;
+        let startAngle = 0;
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        function drawWheel() {
+            const items = data[stages[currentStage]];
+            const arc = Math.PI * 2 / items.length;
+
+            ctx.clearRect(0, 0, 400, 400);
+
+            for (let i = 0; i < items.length; i++) {
+                const angle = startAngle + i * arc;
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.beginPath();
+                ctx.arc(200, 200, 190, angle, angle + arc, false);
+                ctx.arc(200, 200, 0, angle + arc, angle, true);
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.fillStyle = "#555555";
+                ctx.font = "bold 13px Kanit";
+                ctx.translate(200 + Math.cos(angle + arc / 2) * 130, 200 + Math.sin(angle + arc / 2) * 130);
+                ctx.rotate(angle + arc / 2 + Math.PI / 2);
+                const text = items[i];
+                ctx.fillText(text, -ctx.measureText(text).width / 2, 0);
+                ctx.restore();
+            }
+        }
+
+        function spinWheel() {
+            if (isSpinning) return;
+            isSpinning = true;
+            document.getElementById('spin-btn').disabled = true;
+            document.getElementById('skip-btn').classList.add('hidden');
+
+            const items = data[stages[currentStage]];
+            const spinAngle = Math.floor(Math.random() * 360) + 1440; // หมุน 4 รอบขึ้นไป
+            let currentRotation = 0;
+            const duration = 4000;
+            const start = performance.now();
+
+            function animate(now) {
+                const elapsed = now - start;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                
+                currentRotation = easeOut * spinAngle;
+                startAngle = (currentRotation * Math.PI / 180);
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    const degrees = (currentRotation % 360);
+                    const arcd = 360 / items.length;
+                    // คำนวณหา index ที่ลูกศรด้านบนชี้
+                    const index = Math.floor((360 - (degrees % 360) + 270) % 360 / arcd);
+                    
+                    const result = items[index];
+                    selectedMenu[stages[currentStage]] = result;
+                    
+                    // แสดงเอฟเฟกต์พลุและผลลัพธ์
+                    confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
+                    showResult(result);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function showResult(result) {
+            document.getElementById('result-box').classList.remove('hidden');
+            document.getElementById('result-text').innerText = result;
+
+            setTimeout(() => {
+                nextStage(false);
+            }, 2000);
+        }
+
+        function nextStage(skipped) {
+            if (skipped) {
+                selectedMenu[stages[currentStage]] = "ข้าม (ไม่รับ)";
+            }
+
+            document.getElementById('result-box').classList.add('hidden');
+            currentStage++;
+
+            if (currentStage < 3) {
+                updateUI();
+                drawWheel();
+            } else {
+                finishAll();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('wheel-title').innerText = stageTitles[currentStage];
+            document.getElementById('spin-btn').disabled = false;
+            document.getElementById('skip-btn').classList.remove('hidden');
+
+            // อัปเดตสีแท็บขั้นตอน ด้านบน
+            for (let i = 1; i <= 3; i++) {
+                const stepEl = document.getElementById(`step-${i}`);
+                if (i - 1 === currentStage) {
+                    stepEl.className = "px-3 py-1 rounded-full bg-[#FFB7B2] text-white shadow-sm transition-all";
+                } else if (i - 1 < currentStage) {
+                    stepEl.className = "px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 transition-all";
+                } else {
+                    stepEl.className = "px-3 py-1 rounded-full bg-slate-100 text-slate-400 transition-all";
+                }
+            }
+        }
+
+        function finishAll() {
+            document.getElementById('wheel-title').innerText = "✨ สุ่มเสร็จเรียบร้อยแล้ว!";
+            document.querySelector('.wheel-container').classList.add('hidden');
+            document.getElementById('spin-btn').classList.add('hidden');
+            document.getElementById('skip-btn').classList.add('hidden');
+            document.getElementById('reset-btn').classList.remove('hidden');
+
+            // แสดงสรุปผลลัพธ์ทั้งหมด
+            document.getElementById('summary-box').classList.remove('hidden');
+            document.getElementById('sum-savory').innerText = selectedMenu.savory;
+            document.getElementById('sum-dessert').innerText = selectedMenu.dessert;
+            document.getElementById('sum-drink').innerText = selectedMenu.drink;
+
+            confetti({ particleCount: 100, spread: 100, origin: { y: 0.5 } });
+        }
+
+        function resetAll() {
+            currentStage = 0;
+            selectedMenu = { savory: null, dessert: null, drink: null };
+            
+            document.querySelector('.wheel-container').classList.remove('hidden');
+            document.getElementById('spin-btn').classList.remove('hidden');
+            document.getElementById('reset-btn').classList.add('hidden');
+            document.getElementById('summary-box').classList.add('hidden');
+            
+            updateUI();
+            drawWheel();
+        }
+
+        // เริ่มวาดวงล้อครั้งแรกเมื่อโหลดหน้าเว็บ
+        drawWheel();
+    </script>
+</body>
+</html>
